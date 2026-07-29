@@ -1,0 +1,51 @@
+CREATE TABLE IF NOT EXISTS companies (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('target', 'prospect')),
+    industry TEXT,
+    notes TEXT,
+    stability_score REAL,
+    growth_score REAL,
+    brand_equity_score REAL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS alumni (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    full_name TEXT NOT NULL,
+    linkedin_url TEXT,
+    current_title TEXT,
+    connection_context TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS alumni_education (
+    id INTEGER PRIMARY KEY,
+    alum_id INTEGER NOT NULL REFERENCES alumni(id),
+    school TEXT NOT NULL,
+    degree TEXT,
+    grad_year INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS alumni_experience (
+    id INTEGER PRIMARY KEY,
+    alum_id INTEGER NOT NULL REFERENCES alumni(id),
+    company_name TEXT NOT NULL,
+    title TEXT,
+    start_date TEXT,
+    end_date TEXT
+);
+
+CREATE TABLE IF NOT EXISTS screenshots (
+    id INTEGER PRIMARY KEY,
+    alum_id INTEGER REFERENCES alumni(id),
+    company_id INTEGER REFERENCES companies(id),
+    file_path TEXT NOT NULL,
+    uploaded_at TEXT NOT NULL,
+    raw_extracted_json TEXT,
+    extraction_status TEXT NOT NULL CHECK (extraction_status IN ('pending', 'parsed', 'reviewed', 'error')),
+    error_message TEXT
+);
