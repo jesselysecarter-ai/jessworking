@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Review Extraction</h1>
+{% if screenshot.extraction_status == "error" %}
+<p class="error">Extraction failed: {{ screenshot.error_message }}</p>
+{% else %}
+<form method="post" action="/screenshots/{{ screenshot.id }}/confirm">
+    <label>Full name: <input name="full_name" value="{{ extracted.full_name or '' }}"></label>
+    <label>LinkedIn URL: <input name="linkedin_url" value="{{ extracted.linkedin_url or '' }}"></label>
+    <label>Current title: <input name="current_title" value="{{ extracted.current_title or '' }}"></label>
+    <label>Connection context: <input name="connection_context" value="{{ extracted.connection_context_guess or '' }}"></label>
+    <button type="submit">Confirm and Save</button>
+</form>
+{% endif %}
+{% endblock %}

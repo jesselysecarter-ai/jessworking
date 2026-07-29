@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ alum.full_name }}</h1>
+<p>{{ alum.current_title or "—" }} at <a href="/companies/{{ alum.company_id }}">company</a></p>
+<p>{{ alum.connection_context or "" }}</p>
+<h2>Education</h2>
+<ul>{% for e in alum.education %}<li>{{ e.school }} — {{ e.degree or "" }} ({{ e.grad_year or "?" }})</li>{% endfor %}</ul>
+<h2>Experience</h2>
+<ul>{% for e in alum.experience %}<li>{{ e.company_name }} — {{ e.title or "" }} ({{ e.start_date or "?" }} to {{ e.end_date or "present" }})</li>{% endfor %}</ul>
+{% endblock %}

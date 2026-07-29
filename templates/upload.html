@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Upload Screenshot</h1>
+<form method="post" action="/screenshots/upload" enctype="multipart/form-data">
+    <label>Target type:
+        <select name="target_type">
+            <option value="alum">New Alum</option>
+            <option value="company">Company Enrichment</option>
+        </select>
+    </label>
+    <label>Company: <select name="company_id">
+        {% for company in companies %}
+        <option value="{{ company.id }}">{{ company.name }}</option>
+        {% endfor %}
+    </select></label>
+    <input type="file" name="file" accept="image/*" required>
+    <button type="submit">Upload</button>
+</form>
+{% endblock %}
