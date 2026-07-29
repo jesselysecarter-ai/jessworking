@@ -98,29 +98,55 @@ async def upload_screenshot_route(
             conn, screenshot_id, None, status="error", error_message=str(e)
         )
 
-    return RedirectResponse(url=f"/screenshots/{screenshot_id}/review", status_code=303)
+    return RedirectResponse(
+        url=f"/screenshots/{screenshot_id}/review?target_type={target_type}", status_code=303
+    )
 
 
 @app.get("/screenshots/{screenshot_id}/review")
-def review_screenshot_route(screenshot_id: int, request: Request, conn: sqlite3.Connection = Depends(get_db)):
+def review_screenshot_route(
+    screenshot_id: int,
+    request: Request,
+    target_type: str = "alum",
+    conn: sqlite3.Connection = Depends(get_db),
+):
     screenshot = screenshots_module.get_screenshot(conn, screenshot_id)
     extracted = json.loads(screenshot["raw_extracted_json"]) if screenshot["raw_extracted_json"] else {}
     return templates.TemplateResponse(
-        "review.html", {"request": request, "screenshot": screenshot, "extracted": extracted}
+        "review.html",
+        {
+            "request": request,
+            "screenshot": screenshot,
+            "extracted": extracted,
+            "target_type": target_type,
+        },
     )
 
 
 @app.post("/screenshots/{screenshot_id}/confirm")
 def confirm_screenshot_route(
     screenshot_id: int,
-    full_name: str = Form(...),
+    target_type: str = Form(...),
+    full_name: str = Form(None),
     linkedin_url: str = Form(None),
     current_title: str = Form(None),
     connection_context: str = Form(None),
+    name: str = Form(None),
+    industry: str = Form(None),
+    notes: str = Form(None),
     conn: sqlite3.Connection = Depends(get_db),
 ):
     screenshot = screenshots_module.get_screenshot(conn, screenshot_id)
     company_id = screenshot["company_id"]
+
+    if target_type == "company":
+        companies_module.update_company_details(
+            conn, company_id, industry=industry or None, notes=notes or None
+        )
+        screenshots_module.update_screenshot_extraction(
+            conn, screenshot_id, screenshot["raw_extracted_json"], status="reviewed"
+        )
+        return RedirectResponse(url=f"/companies/{company_id}", status_code=303)
 
     duplicate = duplicates_module.find_duplicate_alum(
         conn, full_name, company_id, linkedin_url=linkedin_url or None
@@ -136,6 +162,26 @@ def confirm_screenshot_route(
             current_title=current_title or None,
             connection_context=connection_context or None,
         )
+        extracted = (
+            json.loads(screenshot["raw_extracted_json"]) if screenshot["raw_extracted_json"] else {}
+        )
+        for edu in extracted.get("education") or []:
+            alumni_module.add_education(
+                conn,
+                alum_id,
+                edu.get("school"),
+                degree=edu.get("degree"),
+                grad_year=edu.get("grad_year"),
+            )
+        for exp in extracted.get("experience") or []:
+            alumni_module.add_experience(
+                conn,
+                alum_id,
+                exp.get("company_name"),
+                title=exp.get("title"),
+                start_date=exp.get("start_date"),
+                end_date=exp.get("end_date"),
+            )
 
     screenshots_module.update_screenshot_extraction(
         conn, screenshot_id, screenshot["raw_extracted_json"], status="reviewed"

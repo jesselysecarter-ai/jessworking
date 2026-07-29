@@ -5,10 +5,18 @@
 <p class="error">Extraction failed: {{ screenshot.error_message }}</p>
 {% else %}
 <form method="post" action="/screenshots/{{ screenshot.id }}/confirm">
+    {% if target_type == "company" %}
+    <input type="hidden" name="target_type" value="company">
+    <label>Company name: <input name="name" value="{{ extracted.name or '' }}"></label>
+    <label>Industry: <input name="industry" value="{{ extracted.industry or '' }}"></label>
+    <label>Notes: <textarea name="notes">{{ extracted.notes or '' }}</textarea></label>
+    {% else %}
+    <input type="hidden" name="target_type" value="alum">
     <label>Full name: <input name="full_name" value="{{ extracted.full_name or '' }}"></label>
     <label>LinkedIn URL: <input name="linkedin_url" value="{{ extracted.linkedin_url or '' }}"></label>
     <label>Current title: <input name="current_title" value="{{ extracted.current_title or '' }}"></label>
     <label>Connection context: <input name="connection_context" value="{{ extracted.connection_context_guess or '' }}"></label>
+    {% endif %}
     <button type="submit">Confirm and Save</button>
 </form>
 {% endif %}

@@ -44,6 +44,25 @@ def find_company_by_name(conn: sqlite3.Connection, name: str) -> dict | None:
     return dict(row) if row else None
 
 
+def update_company_details(
+    conn: sqlite3.Connection,
+    company_id: int,
+    industry: str | None = None,
+    notes: str | None = None,
+) -> None:
+    conn.execute(
+        """
+        UPDATE companies
+        SET industry = COALESCE(?, industry),
+            notes = COALESCE(?, notes),
+            updated_at = ?
+        WHERE id = ?
+        """,
+        (industry, notes, _now(), company_id),
+    )
+    conn.commit()
+
+
 def update_company_scores(
     conn: sqlite3.Connection,
     company_id: int,

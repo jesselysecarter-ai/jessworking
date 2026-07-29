@@ -46,9 +46,9 @@ def test_upload_alum_screenshot_creates_pending_then_parsed_record(client, conn,
         follow_redirects=False,
     )
     assert response.status_code == 303
-    assert response.headers["location"] == "/screenshots/1/review"
+    assert response.headers["location"] == "/screenshots/1/review?target_type=alum"
 
-    review = client.get("/screenshots/1/review")
+    review = client.get("/screenshots/1/review?target_type=alum")
     assert review.status_code == 200
     assert "Jane Doe" in review.text
 
@@ -68,13 +68,96 @@ def test_confirm_review_creates_alum_and_marks_reviewed(client, conn, monkeypatc
 
     confirm = client.post(
         "/screenshots/1/confirm",
-        data={"full_name": "Jane Doe", "linkedin_url": "", "current_title": "Senior Engineer", "connection_context": ""},
+        data={
+            "target_type": "alum",
+            "full_name": "Jane Doe",
+            "linkedin_url": "",
+            "current_title": "Senior Engineer",
+            "connection_context": "",
+        },
         follow_redirects=False,
     )
     assert confirm.status_code == 303
 
     alum_detail = client.get("/alumni/1")
     assert "Jane Doe" in alum_detail.text
+
+
+def test_confirm_review_persists_education_and_experience_for_new_alum(client, conn, monkeypatch):
+    company_id = create_company(conn, "Acme Corp", "target")
+    fake_extraction = json.dumps({
+        "full_name": "Jane Doe", "linkedin_url": None, "current_title": "Senior Engineer",
+        "connection_context_guess": None,
+        "education": [{"school": "MIT", "degree": "BS CS", "grad_year": 2015}],
+        "experience": [{"company_name": "Acme Corp", "title": "Engineer", "start_date": "2015-06", "end_date": None}],
+    })
+    monkeypatch.setattr(extraction, "_call_claude", lambda image_bytes, media_type, prompt: fake_extraction)
+    client.post(
+        "/screenshots/upload",
+        data={"target_type": "alum", "company_id": str(company_id)},
+        files={"file": ("profile.png", b"fake-bytes", "image/png")},
+    )
+
+    confirm = client.post(
+        "/screenshots/1/confirm",
+        data={
+            "target_type": "alum",
+            "full_name": "Jane Doe",
+            "linkedin_url": "",
+            "current_title": "Senior Engineer",
+            "connection_context": "",
+        },
+        follow_redirects=False,
+    )
+    assert confirm.status_code == 303
+
+    alum_detail = client.get("/alumni/1")
+    assert "MIT" in alum_detail.text
+    assert "Acme Corp" in alum_detail.text
+
+    from app.alumni import get_alum
+    alum = get_alum(conn, 1)
+    assert len(alum["education"]) == 1
+    assert alum["education"][0]["school"] == "MIT"
+    assert len(alum["experience"]) == 1
+    assert alum["experience"][0]["company_name"] == "Acme Corp"
+
+
+def test_company_screenshot_upload_review_confirm_updates_company(client, conn, monkeypatch):
+    company_id = create_company(conn, "Beta Inc", "target")
+    fake_extraction = json.dumps({
+        "name": "Beta Inc",
+        "industry": "Fintech",
+        "notes": "Fast growing startup",
+    })
+    monkeypatch.setattr(extraction, "_call_claude", lambda image_bytes, media_type, prompt: fake_extraction)
+
+    upload = client.post(
+        "/screenshots/upload",
+        data={"target_type": "company", "company_id": str(company_id)},
+        files={"file": ("company.png", b"fake-bytes", "image/png")},
+        follow_redirects=False,
+    )
+    assert upload.status_code == 303
+    assert upload.headers["location"] == "/screenshots/1/review?target_type=company"
+
+    review = client.get("/screenshots/1/review?target_type=company")
+    assert review.status_code == 200
+    assert "Fintech" in review.text
+    assert 'name="industry"' in review.text
+
+    confirm = client.post(
+        "/screenshots/1/confirm",
+        data={"target_type": "company", "name": "Beta Inc", "industry": "Fintech", "notes": "Fast growing startup"},
+        follow_redirects=False,
+    )
+    assert confirm.status_code == 303
+    assert confirm.headers["location"] == f"/companies/{company_id}"
+
+    from app.companies import get_company
+    company = get_company(conn, company_id)
+    assert company["industry"] == "Fintech"
+    assert company["notes"] == "Fast growing startup"
 
 
 def test_upload_with_extraction_error_shows_error_in_review(client, conn, monkeypatch):
