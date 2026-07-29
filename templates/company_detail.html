@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ company.name }}</h1>
+<p>Status: {{ company.status }} | Industry: {{ company.industry or "—" }}</p>
+<h2>Alumni</h2>
+<ul>
+    {% for alum in alumni %}
+    <li><a href="/alumni/{{ alum.id }}">{{ alum.full_name }}</a> — {{ alum.current_title or "—" }}</li>
+    {% endfor %}
+</ul>
+{% endblock %}

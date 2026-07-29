@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Target Companies</h1>
+<form method="post" action="/companies">
+    <input name="name" placeholder="Company name" required>
+    <select name="status">
+        <option value="target">Target</option>
+        <option value="prospect">Prospect</option>
+    </select>
+    <input name="industry" placeholder="Industry (optional)">
+    <button type="submit">Add Company</button>
+</form>
+<ul>
+    {% for company in companies %}
+    <li><a href="/companies/{{ company.id }}">{{ company.name }}</a> ({{ company.status }})</li>
+    {% endfor %}
+</ul>
+{% endblock %}
