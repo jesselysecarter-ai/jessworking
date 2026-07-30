@@ -390,6 +390,22 @@ def update_email_route(
     return RedirectResponse(url=f"/alumni/{alum_id}", status_code=303)
 
 
+@app.post("/webhooks/reply-detected")
+async def reply_detected_webhook(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    secret = os.environ.get("WEBHOOK_SECRET")
+    auth_header = request.headers.get("Authorization", "")
+    if not secret or auth_header != f"Bearer {secret}":
+        raise HTTPException(status_code=401)
+
+    body = await request.json()
+    from_email = body.get("from_email")
+    alum = alumni_module.find_alum_by_email(conn, from_email) if from_email else None
+    if alum and status_module.get_status(conn, alum["id"])["status"] == "sent":
+        status_module.update_status(conn, alum["id"], "replied")
+
+    return {"status": "ok"}
+
+
 @app.get("/followups")
 def followups_route(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     followups = status_module.list_followups(conn)
