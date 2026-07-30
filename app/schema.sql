@@ -49,3 +49,19 @@ CREATE TABLE IF NOT EXISTS screenshots (
     extraction_status TEXT NOT NULL CHECK (extraction_status IN ('pending', 'parsed', 'reviewed', 'error')),
     error_message TEXT
 );
+
+CREATE TABLE IF NOT EXISTS resume (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    raw_text TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ranking_weights (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    weight_fit REAL NOT NULL DEFAULT 0.3333,
+    weight_stability_growth REAL NOT NULL DEFAULT 0.3333,
+    weight_brand_equity REAL NOT NULL DEFAULT 0.3334
+);
+
+INSERT OR IGNORE INTO ranking_weights (id, weight_fit, weight_stability_growth, weight_brand_equity)
+VALUES (1, 0.3333, 0.3333, 0.3334);
