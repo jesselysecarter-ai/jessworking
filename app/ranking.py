@@ -2,8 +2,10 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from app.companies import list_companies
+from app import status as status_module
 
 STALE_THRESHOLD_DAYS = 7
+INTERVIEW_BONUS = 0.15
 
 
 def is_stale(scores_updated_at: str | None) -> bool:
@@ -68,14 +70,20 @@ def compute_weighted_score(
 def get_ranked_companies(conn: sqlite3.Connection) -> list[dict]:
     weights = get_weights(conn)
     companies = list_companies(conn)
+    interview_company_ids = status_module.list_company_ids_with_interview_status(conn)
     for company in companies:
-        company["weighted_score"] = compute_weighted_score(
+        score = compute_weighted_score(
             company.get("fit_score"),
             company.get("stability_score"),
             company.get("growth_score"),
             company.get("brand_equity_score"),
             weights,
         )
+        has_interview = company["id"] in interview_company_ids
+        if score is not None and has_interview:
+            score = min(1.0, score + INTERVIEW_BONUS)
+        company["weighted_score"] = score
+        company["has_interview"] = has_interview
     return sorted(
         companies,
         key=lambda c: (c["weighted_score"] is None, -(c["weighted_score"] or 0.0)),
