@@ -65,3 +65,11 @@ CREATE TABLE IF NOT EXISTS ranking_weights (
 
 INSERT OR IGNORE INTO ranking_weights (id, weight_fit, weight_stability_growth, weight_brand_equity)
 VALUES (1, 0.3333, 0.3333, 0.3334);
+
+CREATE TABLE IF NOT EXISTS outreach_drafts (
+    id INTEGER PRIMARY KEY,
+    alum_id INTEGER NOT NULL REFERENCES alumni(id),
+    tone_note TEXT,
+    draft_text TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
