@@ -2,7 +2,11 @@ import json
 import os
 import sqlite3
 
-from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -56,6 +60,8 @@ def create_company_route(
 @app.get("/companies/{company_id}")
 def company_detail_route(company_id: int, request: Request, conn: sqlite3.Connection = Depends(get_db)):
     company = companies_module.get_company(conn, company_id)
+    if not company:
+        raise HTTPException(status_code=404)
     alumni = alumni_module.list_alumni(conn, company_id=company_id)
     return templates.TemplateResponse(
         "company_detail.html", {"request": request, "company": company, "alumni": alumni}
@@ -68,6 +74,34 @@ def upload_form_route(request: Request, conn: sqlite3.Connection = Depends(get_d
     return templates.TemplateResponse("upload.html", {"request": request, "companies": companies})
 
 
+def _run_extraction_and_store(
+    conn: sqlite3.Connection,
+    screenshot_id: int,
+    target_type: str,
+    file_bytes: bytes,
+    media_type: str,
+) -> None:
+    """Run extraction for the given screenshot and persist the result.
+
+    Catches any failure (not just ExtractionError) so API errors, missing
+    credentials, or malformed responses land the screenshot in a recoverable
+    'error' state instead of crashing the request or leaving it 'pending'.
+    """
+    try:
+        if target_type == "company":
+            extracted = extraction.extract_company_fields(file_bytes, media_type)
+        else:
+            extracted = extraction.extract_alum_fields(file_bytes, media_type)
+        extracted["_target_type"] = target_type
+        screenshots_module.update_screenshot_extraction(
+            conn, screenshot_id, json.dumps(extracted), status="parsed"
+        )
+    except Exception as e:
+        screenshots_module.update_screenshot_extraction(
+            conn, screenshot_id, None, status="error", error_message=str(e)
+        )
+
+
 @app.post("/screenshots/upload")
 async def upload_screenshot_route(
     target_type: str = Form(...),
@@ -76,8 +110,7 @@ async def upload_screenshot_route(
     conn: sqlite3.Connection = Depends(get_db),
 ):
     file_bytes = await file.read()
-    safe_filename = os.path.basename(file.filename)
-    file_path = screenshots_module.save_screenshot_file(file_bytes, safe_filename)
+    file_path = screenshots_module.save_screenshot_file(file_bytes, file.filename)
 
     if target_type == "company":
         screenshot_id = screenshots_module.create_screenshot_record(conn, file_path, company_id=company_id)
@@ -85,18 +118,28 @@ async def upload_screenshot_route(
         screenshot_id = screenshots_module.create_screenshot_record(conn, file_path, alum_id=None, company_id=company_id)
 
     media_type = file.content_type or "image/png"
-    try:
-        if target_type == "company":
-            extracted = extraction.extract_company_fields(file_bytes, media_type)
-        else:
-            extracted = extraction.extract_alum_fields(file_bytes, media_type)
-        screenshots_module.update_screenshot_extraction(
-            conn, screenshot_id, json.dumps(extracted), status="parsed"
-        )
-    except extraction.ExtractionError as e:
-        screenshots_module.update_screenshot_extraction(
-            conn, screenshot_id, None, status="error", error_message=str(e)
-        )
+    _run_extraction_and_store(conn, screenshot_id, target_type, file_bytes, media_type)
+
+    return RedirectResponse(
+        url=f"/screenshots/{screenshot_id}/review?target_type={target_type}", status_code=303
+    )
+
+
+@app.post("/screenshots/{screenshot_id}/retry")
+def retry_screenshot_route(
+    screenshot_id: int,
+    target_type: str = Form(...),
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    screenshot = screenshots_module.get_screenshot(conn, screenshot_id)
+    if not screenshot:
+        raise HTTPException(status_code=404)
+
+    with open(screenshot["file_path"], "rb") as f:
+        file_bytes = f.read()
+
+    media_type = "image/png"
+    _run_extraction_and_store(conn, screenshot_id, target_type, file_bytes, media_type)
 
     return RedirectResponse(
         url=f"/screenshots/{screenshot_id}/review?target_type={target_type}", status_code=303
@@ -111,14 +154,31 @@ def review_screenshot_route(
     conn: sqlite3.Connection = Depends(get_db),
 ):
     screenshot = screenshots_module.get_screenshot(conn, screenshot_id)
+    if not screenshot:
+        raise HTTPException(status_code=404)
     extracted = json.loads(screenshot["raw_extracted_json"]) if screenshot["raw_extracted_json"] else {}
+    # Prefer the target_type persisted with the extraction (survives reloads
+    # / bookmarks that drop the query param) over the query-string hint.
+    stored_target_type = extracted.pop("_target_type", None)
+    effective_target_type = stored_target_type or target_type
+
+    duplicate = None
+    if effective_target_type != "company" and extracted.get("full_name"):
+        duplicate = duplicates_module.find_duplicate_alum(
+            conn,
+            extracted.get("full_name"),
+            screenshot["company_id"],
+            linkedin_url=extracted.get("linkedin_url") or None,
+        )
+
     return templates.TemplateResponse(
         "review.html",
         {
             "request": request,
             "screenshot": screenshot,
             "extracted": extracted,
-            "target_type": target_type,
+            "target_type": effective_target_type,
+            "duplicate": duplicate,
         },
     )
 
@@ -134,9 +194,12 @@ def confirm_screenshot_route(
     name: str = Form(None),
     industry: str = Form(None),
     notes: str = Form(None),
+    duplicate_action: str = Form(None),
     conn: sqlite3.Connection = Depends(get_db),
 ):
     screenshot = screenshots_module.get_screenshot(conn, screenshot_id)
+    if not screenshot:
+        raise HTTPException(status_code=404)
     company_id = screenshot["company_id"]
 
     if target_type == "company":
@@ -148,9 +211,15 @@ def confirm_screenshot_route(
         )
         return RedirectResponse(url=f"/companies/{company_id}", status_code=303)
 
-    duplicate = duplicates_module.find_duplicate_alum(
-        conn, full_name, company_id, linkedin_url=linkedin_url or None
-    )
+    if not full_name or not full_name.strip():
+        raise HTTPException(status_code=400, detail="full_name is required")
+
+    duplicate = None
+    if duplicate_action != "separate":
+        duplicate = duplicates_module.find_duplicate_alum(
+            conn, full_name, company_id, linkedin_url=linkedin_url or None
+        )
+
     if duplicate:
         alum_id = duplicate["id"]
     else:
@@ -183,6 +252,8 @@ def confirm_screenshot_route(
                 end_date=exp.get("end_date"),
             )
 
+    conn.execute("UPDATE screenshots SET alum_id = ? WHERE id = ?", (alum_id, screenshot_id))
+    conn.commit()
     screenshots_module.update_screenshot_extraction(
         conn, screenshot_id, screenshot["raw_extracted_json"], status="reviewed"
     )
@@ -192,4 +263,6 @@ def confirm_screenshot_route(
 @app.get("/alumni/{alum_id}")
 def alum_detail_route(alum_id: int, request: Request, conn: sqlite3.Connection = Depends(get_db)):
     alum = alumni_module.get_alum(conn, alum_id)
+    if not alum:
+        raise HTTPException(status_code=404)
     return templates.TemplateResponse("alum_detail.html", {"request": request, "alum": alum})

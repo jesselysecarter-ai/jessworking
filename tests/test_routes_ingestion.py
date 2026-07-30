@@ -176,6 +176,115 @@ def test_upload_with_extraction_error_shows_error_in_review(client, conn, monkey
     assert "Extraction failed" in review.text
 
 
+def test_review_detects_duplicate_and_shows_warning(client, conn, monkeypatch):
+    company_id = create_company(conn, "Acme Corp", "target")
+    from app.alumni import create_alum
+    create_alum(conn, company_id, "Jane Doe", current_title="Existing Title")
+
+    fake_extraction = json.dumps({
+        "full_name": "Jane Doe", "linkedin_url": None, "current_title": "Senior Engineer",
+        "connection_context_guess": None, "education": [], "experience": [],
+    })
+    monkeypatch.setattr(extraction, "_call_claude", lambda image_bytes, media_type, prompt: fake_extraction)
+    client.post(
+        "/screenshots/upload",
+        data={"target_type": "alum", "company_id": str(company_id)},
+        files={"file": ("profile.png", b"fake-bytes", "image/png")},
+    )
+
+    review = client.get("/screenshots/1/review?target_type=alum")
+    assert review.status_code == 200
+    assert "Possible duplicate" in review.text
+    assert "Jane Doe" in review.text
+    assert 'name="duplicate_action"' in review.text
+
+
+def test_confirm_merge_duplicate_reuses_existing_alum(client, conn, monkeypatch):
+    company_id = create_company(conn, "Acme Corp", "target")
+    from app.alumni import create_alum, get_alum
+    existing_id = create_alum(conn, company_id, "Jane Doe", current_title="Existing Title")
+
+    fake_extraction = json.dumps({
+        "full_name": "Jane Doe", "linkedin_url": None, "current_title": "Senior Engineer",
+        "connection_context_guess": None,
+        "education": [{"school": "MIT", "degree": "BS", "grad_year": 2015}],
+        "experience": [],
+    })
+    monkeypatch.setattr(extraction, "_call_claude", lambda image_bytes, media_type, prompt: fake_extraction)
+    client.post(
+        "/screenshots/upload",
+        data={"target_type": "alum", "company_id": str(company_id)},
+        files={"file": ("profile.png", b"fake-bytes", "image/png")},
+    )
+
+    confirm = client.post(
+        "/screenshots/1/confirm",
+        data={
+            "target_type": "alum",
+            "full_name": "Jane Doe",
+            "linkedin_url": "",
+            "current_title": "Senior Engineer",
+            "connection_context": "",
+            "duplicate_action": "merge",
+        },
+        follow_redirects=False,
+    )
+    assert confirm.status_code == 303
+    assert confirm.headers["location"] == f"/alumni/{existing_id}"
+
+    # No new education added to existing alum, and no second alum created.
+    alum = get_alum(conn, existing_id)
+    assert len(alum["education"]) == 0
+    all_alumni = conn.execute("SELECT COUNT(*) AS c FROM alumni").fetchone()
+    assert all_alumni["c"] == 1
+
+
+def test_confirm_separate_creates_distinct_alum_with_own_details(client, conn, monkeypatch):
+    company_id = create_company(conn, "Acme Corp", "target")
+    from app.alumni import create_alum, get_alum
+    existing_id = create_alum(conn, company_id, "Jane Doe", current_title="Existing Title")
+
+    fake_extraction = json.dumps({
+        "full_name": "Jane Doe", "linkedin_url": None, "current_title": "Senior Engineer",
+        "connection_context_guess": None,
+        "education": [{"school": "MIT", "degree": "BS", "grad_year": 2015}],
+        "experience": [{"company_name": "Acme Corp", "title": "Engineer", "start_date": "2020", "end_date": None}],
+    })
+    monkeypatch.setattr(extraction, "_call_claude", lambda image_bytes, media_type, prompt: fake_extraction)
+    client.post(
+        "/screenshots/upload",
+        data={"target_type": "alum", "company_id": str(company_id)},
+        files={"file": ("profile.png", b"fake-bytes", "image/png")},
+    )
+
+    confirm = client.post(
+        "/screenshots/1/confirm",
+        data={
+            "target_type": "alum",
+            "full_name": "Jane Doe",
+            "linkedin_url": "",
+            "current_title": "Senior Engineer",
+            "connection_context": "",
+            "duplicate_action": "separate",
+        },
+        follow_redirects=False,
+    )
+    assert confirm.status_code == 303
+    new_alum_id = int(confirm.headers["location"].rsplit("/", 1)[-1])
+    assert new_alum_id != existing_id
+
+    all_alumni = conn.execute("SELECT COUNT(*) AS c FROM alumni").fetchone()
+    assert all_alumni["c"] == 2
+
+    new_alum = get_alum(conn, new_alum_id)
+    assert len(new_alum["education"]) == 1
+    assert new_alum["education"][0]["school"] == "MIT"
+    assert len(new_alum["experience"]) == 1
+
+    screenshot_row = conn.execute("SELECT alum_id FROM screenshots WHERE id = 1").fetchone()
+    assert screenshot_row["alum_id"] == new_alum_id
+
+
 def test_upload_sanitizes_path_traversal_filename(client, conn, monkeypatch, tmp_path):
     company_id = create_company(conn, "Acme Corp", "target")
     fake_extraction = json.dumps({

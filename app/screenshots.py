@@ -12,7 +12,8 @@ def _now() -> str:
 def save_screenshot_file(file_bytes: bytes, original_filename: str) -> str:
     directory = os.environ.get("SCREENSHOT_DIR", "./data/screenshots")
     Path(directory).mkdir(parents=True, exist_ok=True)
-    safe_name = f"{uuid.uuid4()}-{original_filename}"
+    safe_original = os.path.basename(original_filename or "upload")
+    safe_name = f"{uuid.uuid4()}-{safe_original}"
     path = str(Path(directory) / safe_name)
     with open(path, "wb") as f:
         f.write(file_bytes)
