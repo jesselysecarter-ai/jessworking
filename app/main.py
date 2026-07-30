@@ -21,6 +21,7 @@ from app import resume as resume_module
 from app import scoring
 from app import ranking as ranking_module
 from app import outreach as outreach_module
+from app import status as status_module
 
 app = FastAPI(title="Alumni Networking App")
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -334,9 +335,16 @@ def _render_alum_detail(
     if not alum:
         raise HTTPException(status_code=404)
     drafts = outreach_module.list_drafts_for_alum(conn, alum_id)
+    outreach_status = status_module.get_status(conn, alum_id)
     return templates.TemplateResponse(
         "alum_detail.html",
-        {"request": request, "alum": alum, "drafts": drafts, "draft_error": draft_error},
+        {
+            "request": request,
+            "alum": alum,
+            "drafts": drafts,
+            "draft_error": draft_error,
+            "outreach_status": outreach_status,
+        },
     )
 
 
@@ -356,4 +364,27 @@ def draft_outreach_route(
         outreach_module.generate_draft(conn, alum_id, tone_note=(tone_note or "").strip() or None)
     except Exception as e:
         return _render_alum_detail(request, conn, alum_id, draft_error=str(e))
+    return RedirectResponse(url=f"/alumni/{alum_id}", status_code=303)
+
+
+@app.post("/alumni/{alum_id}/status")
+def update_status_route(
+    alum_id: int,
+    new_status: str = Form(...),
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    try:
+        status_module.update_status(conn, alum_id, new_status)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return RedirectResponse(url=f"/alumni/{alum_id}", status_code=303)
+
+
+@app.post("/alumni/{alum_id}/email")
+def update_email_route(
+    alum_id: int,
+    email: str = Form(...),
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    alumni_module.update_email(conn, alum_id, email or None)
     return RedirectResponse(url=f"/alumni/{alum_id}", status_code=303)

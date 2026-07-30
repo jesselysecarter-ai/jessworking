@@ -7,6 +7,27 @@
 <ul>{% for e in alum.education %}<li>{{ e.school }} — {{ e.degree or "" }} ({{ e.grad_year or "?" }})</li>{% endfor %}</ul>
 <h2>Experience</h2>
 <ul>{% for e in alum.experience %}<li>{{ e.company_name }} — {{ e.title or "" }} ({{ e.start_date or "?" }} to {{ e.end_date or "present" }})</li>{% endfor %}</ul>
+<h2>Outreach Status</h2>
+<p>
+    Email: {{ alum.email or "not set" }}
+</p>
+<form method="post" action="/alumni/{{ alum.id }}/email">
+    <input type="text" name="email" value="{{ alum.email or '' }}" placeholder="alum@example.com">
+    <button type="submit">Save Email</button>
+</form>
+
+<p>Current status: <strong>{{ outreach_status.status }}</strong></p>
+<form method="post" action="/alumni/{{ alum.id }}/status">
+    {% if outreach_status.status == "not_sent" %}
+    <button type="submit" name="new_status" value="sent">Mark as Sent</button>
+    {% elif outreach_status.status == "sent" %}
+    <button type="submit" name="new_status" value="replied">They Replied</button>
+    <button type="submit" name="new_status" value="interview">Got an Interview</button>
+    {% elif outreach_status.status == "replied" %}
+    <button type="submit" name="new_status" value="interview">Got an Interview</button>
+    {% endif %}
+</form>
+
 <h2>Outreach Drafts</h2>
 {% if draft_error %}
 <p class="error">Failed to generate draft: {{ draft_error }}</p>
