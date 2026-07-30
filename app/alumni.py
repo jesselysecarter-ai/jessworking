@@ -85,3 +85,16 @@ def list_alumni(conn: sqlite3.Connection, company_id: int | None = None) -> list
     else:
         rows = conn.execute("SELECT * FROM alumni ORDER BY full_name").fetchall()
     return [dict(row) for row in rows]
+
+
+def update_email(conn: sqlite3.Connection, alum_id: int, email: str | None) -> None:
+    conn.execute(
+        "UPDATE alumni SET email = ?, updated_at = ? WHERE id = ?",
+        (email, _now(), alum_id),
+    )
+    conn.commit()
+
+
+def find_alum_by_email(conn: sqlite3.Connection, email: str) -> dict | None:
+    row = conn.execute("SELECT * FROM alumni WHERE email = ?", (email,)).fetchone()
+    return dict(row) if row else None
