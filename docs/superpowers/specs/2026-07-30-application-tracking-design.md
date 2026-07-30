@@ -28,11 +28,6 @@ posting surfacing.
 
 ## Non-goals (deferred)
 
-- Any email/Gmail/Zapier integration to auto-detect replies. Status is
-  entirely user-marked. (Considered and explicitly deferred — the app
-  runs locally with no public URL, which a webhook-based integration like
-  Zapier requires; revisit if/when the app is deployed somewhere with a
-  public endpoint.)
 - AI-judged follow-up timing. The follow-up window is a fixed 7 days,
   computed the same way Ranking Engine's staleness check works — no new
   Claude call needed for this sub-project.
@@ -41,6 +36,16 @@ posting surfacing.
   stability-growth / brand-equity). The interview bonus is additive on
   top of the existing weighted score, not a fourth weight.
 - Blind-spot analysis, job posting surfacing.
+- Auto-detecting Interview status — email replies can't reliably signal
+  "this became an interview," so that stage stays manual-only even with
+  the Zapier integration below.
+
+**Revision note:** an earlier draft of this spec deferred Gmail/Zapier
+reply detection entirely, since the app ran locally with no public URL.
+That's superseded below — the user asked for it, so this sub-project now
+includes deploying the app (Railway) so it has a public URL, and a
+Zapier-driven webhook for auto-detecting replies. The manual "They
+Replied" button (below) stays as a backup regardless.
 
 ## Data Model
 
@@ -65,6 +70,12 @@ Status only moves forward (`not_sent → sent → replied → interview`); the
 UI only offers the next valid transition(s) from the current status — it
 does not support arbitrary jumps or moving backward, since that isn't a
 real scenario the user described.
+
+`alumni` gets one new nullable column, `email TEXT`, editable on the alum
+detail page. It has no relation to LinkedIn-screenshot extraction (emails
+aren't typically visible there) — the user fills it in themselves when
+they're about to send outreach, since matching a future Gmail reply to an
+alum depends on having their address on file.
 
 ## UI
 
@@ -98,8 +109,64 @@ that company's name.
   transition from the current status, updates `outreach_status` (creating
   the row if it doesn't exist), sets the corresponding timestamp, and
   redisplays the alum detail page.
+- `POST /alumni/{alum_id}/email` — sets/updates the alum's `email` field,
+  redisplays the alum detail page.
 - `GET /followups` — the due-for-follow-up list described above.
+- `POST /webhooks/reply-detected` — the Zapier-facing webhook (see below).
 - `base.html` nav gets a "Follow-ups" link.
+
+## Deployment (Railway)
+
+This sub-project also deploys the app, since the webhook below needs a
+public URL:
+
+- `Dockerfile`: Python 3.11-slim base, installs `requirements.txt`, runs
+  `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
+- A Railway service built from this Dockerfile (or the repo directly, if
+  Railway's Python buildpack is simpler than maintaining a Dockerfile —
+  implementation's call, either satisfies "runs in a container Railway
+  manages").
+- A Railway volume mounted at `/data`, with `DB_PATH=/data/app.db` and
+  `SCREENSHOT_DIR=/data/screenshots` set as environment variables so
+  Railway's redeploys don't wipe the database or uploaded screenshots.
+- `ANTHROPIC_API_KEY` and a new `WEBHOOK_SECRET` (random string the user
+  generates once) set as Railway environment variables/secrets — never
+  committed to the repo.
+- The local `.env`-based workflow keeps working unchanged for local dev;
+  Railway just supplies the same env vars a different way (its dashboard),
+  which `app/main.py`'s existing `load_dotenv()` doesn't interfere with
+  (it's a no-op if no `.env` file is present).
+
+## Reply-Detection Webhook
+
+`POST /webhooks/reply-detected`:
+
+- Requires a header, e.g. `Authorization: Bearer <WEBHOOK_SECRET>`,
+  matched against the `WEBHOOK_SECRET` environment variable. A
+  missing/wrong secret returns 401 — this endpoint has no other
+  authentication, so the secret is the only thing standing between it and
+  the public internet.
+- Accepts a JSON body with at least `from_email` (the sender's address,
+  as Zapier's Gmail trigger provides it).
+- Looks up an alum by exact `email` match. If found and their current
+  `outreach_status.status == 'sent'`, advances them to `replied` (same
+  transition function the manual button uses) and returns 200. If no
+  alum matches, or the matched alum isn't currently `sent` (e.g. already
+  `replied`/`interview`, or `not_sent`), it's a no-op that still returns
+  200 — Zapier shouldn't see errors for "nothing to do here" cases, only
+  for genuine auth failures.
+- This is the one piece of the app that accepts unauthenticated-by-default
+  traffic from the public internet (everything else is a local single-user
+  tool), so the secret check is the load-bearing security control and
+  must run before any database lookup.
+
+**What the user configures in Zapier itself** (outside this codebase, no
+code to write): a Zap with a Gmail "New Email" trigger (filtered to their
+inbox, optionally scoped further) and a "Webhooks by Zapier" POST action
+targeting `https://<railway-app>/webhooks/reply-detected`, with the
+`Authorization` header set to the shared secret and a JSON body mapping
+Gmail's sender-email field to `from_email`. Exact click-through steps are
+given once the app is deployed and the real URL/secret exist.
 
 ## Error Handling
 
@@ -126,3 +193,7 @@ that company's name.
 - Route tests: status update round-trip via `POST /alumni/{id}/status`;
   `/followups` page renders the right alums; `/rankings` shows the badge
   for a boosted company.
+- Webhook tests: correct secret + matching `sent` alum advances to
+  `replied`; correct secret + no matching email is a 200 no-op; correct
+  secret + matched alum not in `sent` status is a 200 no-op; missing or
+  wrong secret returns 401 and does not touch the database.
