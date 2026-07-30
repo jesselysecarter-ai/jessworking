@@ -353,7 +353,7 @@ def draft_outreach_route(
     conn: sqlite3.Connection = Depends(get_db),
 ):
     try:
-        outreach_module.generate_draft(conn, alum_id, tone_note=tone_note or None)
+        outreach_module.generate_draft(conn, alum_id, tone_note=(tone_note or "").strip() or None)
     except Exception as e:
         return _render_alum_detail(request, conn, alum_id, draft_error=str(e))
     return RedirectResponse(url=f"/alumni/{alum_id}", status_code=303)

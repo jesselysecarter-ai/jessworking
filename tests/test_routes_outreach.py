@@ -81,6 +81,11 @@ def test_draft_outreach_failure_does_not_crash_page_or_save_draft(client, conn, 
     assert outreach.list_drafts_for_alum(conn, alum_id) == []
 
 
+def test_draft_outreach_nonexistent_alum_returns_404(client, conn):
+    response = client.post("/alumni/99999/draft-outreach", data={"tone_note": ""})
+    assert response.status_code == 404
+
+
 def test_draft_outreach_multiple_drafts_shown_newest_first(client, conn, alum_id, monkeypatch):
     monkeypatch.setattr(outreach, "_call_claude", lambda prompt: "First draft.")
     client.post(f"/alumni/{alum_id}/draft-outreach", data={"tone_note": ""})

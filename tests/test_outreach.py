@@ -34,8 +34,11 @@ def test_create_and_list_drafts_newest_first(conn, alum_id):
     drafts = outreach.list_drafts_for_alum(conn, alum_id)
 
     assert len(drafts) == 2
+    assert create_draft_id_2 > create_draft_id_1
+    assert drafts[0]["id"] == create_draft_id_2
     assert drafts[0]["draft_text"] == "Second draft text"
     assert drafts[0]["tone_note"] == "be more casual"
+    assert drafts[1]["id"] == create_draft_id_1
     assert drafts[1]["draft_text"] == "First draft text"
 
 
@@ -109,3 +112,8 @@ def test_generate_draft_propagates_call_failure(conn, alum_id, monkeypatch):
 
     # no draft row should have been created on failure
     assert outreach.list_drafts_for_alum(conn, alum_id) == []
+
+
+def test_generate_draft_raises_value_error_for_nonexistent_alum(conn):
+    with pytest.raises(ValueError):
+        outreach.generate_draft(conn, 99999)

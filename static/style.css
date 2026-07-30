@@ -1,2 +1,3 @@
 body { font-family: sans-serif; max-width: 800px; margin: 2rem auto; }
 nav { margin-bottom: 1rem; }
+.error { color: #b00020; }

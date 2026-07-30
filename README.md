@@ -1,4 +1,4 @@
-# Alumni Networking App — Foundation + Ranking Engine
+# Alumni Networking App — Foundation + Ranking Engine + Outreach Generation
 
 ## Setup
 
@@ -13,12 +13,14 @@
 `python -m pytest -v`
 
 No live Anthropic API calls are made in the test suite — extraction is mocked at the
-`app.extraction._call_claude` boundary, and company scoring is mocked at the
-`app.scoring._call_claude_research` boundary.
+`app.extraction._call_claude` boundary, company scoring is mocked at the
+`app.scoring._call_claude_research` boundary, and outreach drafting is mocked at the
+`app.outreach._call_claude` boundary.
 
 ## What's here
 
-This is the Foundation sub-project plus the Ranking Engine built on top of it:
+This is the Foundation sub-project plus the Ranking Engine and Outreach Generation
+built on top of it:
 
 - **Foundation**: SQLite schema, company management, and screenshot-based alumni
   ingestion with human review before anything commits to the database.
@@ -28,8 +30,12 @@ This is the Foundation sub-project plus the Ranking Engine built on top of it:
   web search and refreshed roughly weekly (companies with no score, or a score older
   than 7 days, are re-scored the next time `/rankings` is loaded). Weights are
   adjustable from the rankings page and persist across requests.
+- **Outreach Generation**: from an alum's detail page, generate a personalized
+  outreach draft with Claude, using the alum's background, the target company,
+  and the saved resume as context. An optional tone note lets you steer the
+  draft (e.g. "be more casual"). Every generated draft is saved and the full
+  draft history for that alum is shown, newest first.
 
 See `docs/superpowers/specs/2026-07-29-foundation-db-screenshot-ingestion-design.md`
 for the full design and the list of sub-projects planned on top of this
-(outreach generation, application tracking, blind-spot analysis, job posting
-surfacing).
+(application tracking/follow-ups, blind-spot analysis, job posting surfacing).
