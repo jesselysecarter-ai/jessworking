@@ -290,9 +290,16 @@ def rankings_route(request: Request, conn: sqlite3.Connection = Depends(get_db))
 
     companies = ranking_module.get_ranked_companies(conn)
     weights = ranking_module.get_weights(conn)
+    resume = resume_module.get_resume(conn)
     return templates.TemplateResponse(
         "rankings.html",
-        {"request": request, "companies": companies, "weights": weights, "scoring_errors": scoring_errors},
+        {
+            "request": request,
+            "companies": companies,
+            "weights": weights,
+            "scoring_errors": scoring_errors,
+            "resume": resume,
+        },
     )
 
 
@@ -303,6 +310,15 @@ def update_weights_route(
     weight_brand_equity: float = Form(...),
     conn: sqlite3.Connection = Depends(get_db),
 ):
+    if (
+        weight_fit < 0
+        or weight_stability_growth < 0
+        or weight_brand_equity < 0
+        or (weight_fit + weight_stability_growth + weight_brand_equity) <= 0
+    ):
+        raise HTTPException(
+            status_code=400, detail="Weights must be non-negative and sum to more than zero"
+        )
     ranking_module.update_weights(conn, weight_fit, weight_stability_growth, weight_brand_equity)
     return RedirectResponse(url="/rankings", status_code=303)
 

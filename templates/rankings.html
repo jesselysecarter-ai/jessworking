@@ -2,6 +2,10 @@
 {% block content %}
 <h1>Ranked Companies</h1>
 
+{% if not resume %}
+<p class="banner">No resume saved yet — fit scores will be 0 until you add one. <a href="/resume">Add your resume</a></p>
+{% endif %}
+
 {% if scoring_errors %}
 <ul class="error">
     {% for err in scoring_errors %}
@@ -11,9 +15,9 @@
 {% endif %}
 
 <form method="post" action="/rankings/weights">
-    <label>Fit: <input type="number" step="0.01" name="weight_fit" value="{{ weights.weight_fit }}"></label>
-    <label>Stability/Growth: <input type="number" step="0.01" name="weight_stability_growth" value="{{ weights.weight_stability_growth }}"></label>
-    <label>Brand Equity: <input type="number" step="0.01" name="weight_brand_equity" value="{{ weights.weight_brand_equity }}"></label>
+    <label>Fit: <input type="number" step="any" min="0" name="weight_fit" value="{{ weights.weight_fit }}"></label>
+    <label>Stability/Growth: <input type="number" step="any" min="0" name="weight_stability_growth" value="{{ weights.weight_stability_growth }}"></label>
+    <label>Brand Equity: <input type="number" step="any" min="0" name="weight_brand_equity" value="{{ weights.weight_brand_equity }}"></label>
     <button type="submit">Update Weights</button>
 </form>
 
@@ -23,7 +27,10 @@
     <tr>
         <td><a href="/companies/{{ company.id }}">{{ company.name }}</a></td>
         <td>{{ "%.3f"|format(company.weighted_score) if company.weighted_score is not none else "not yet scored" }}</td>
-        <td title="{{ company.fit_rationale or '' }}">{{ company.fit_score if company.fit_score is not none else "-" }}</td>
+        <td title="{{ company.fit_rationale or '' }}">
+            {{ company.fit_score if company.fit_score is not none else "-" }}
+            {% if company.fit_rationale %}<div class="rationale">{{ company.fit_rationale }}</div>{% endif %}
+        </td>
         <td title="{{ company.stability_rationale or '' }}">{{ company.stability_score if company.stability_score is not none else "-" }}</td>
         <td title="{{ company.growth_rationale or '' }}">{{ company.growth_score if company.growth_score is not none else "-" }}</td>
         <td title="{{ company.brand_equity_rationale or '' }}">{{ company.brand_equity_score if company.brand_equity_score is not none else "-" }}</td>

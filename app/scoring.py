@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 from datetime import datetime, timezone
 
 import anthropic
@@ -57,7 +58,7 @@ def _call_claude_research(
     return message.content[-1].text
 
 
-def score_company(conn, company_id: int) -> dict:
+def score_company(conn: sqlite3.Connection, company_id: int) -> dict:
     company = get_company(conn, company_id)
     resume = get_resume(conn)
     resume_text = resume["raw_text"] if resume else None

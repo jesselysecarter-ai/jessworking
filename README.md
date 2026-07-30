@@ -1,4 +1,4 @@
-# Alumni Networking App — Foundation
+# Alumni Networking App — Foundation + Ranking Engine
 
 ## Setup
 
@@ -10,15 +10,26 @@
 
 ## Running tests
 
-`pytest -v`
+`python -m pytest -v`
 
-No live Anthropic API calls are made in the test suite — extraction is mocked at the `app.extraction._call_claude` boundary.
+No live Anthropic API calls are made in the test suite — extraction is mocked at the
+`app.extraction._call_claude` boundary, and company scoring is mocked at the
+`app.scoring._call_claude_research` boundary.
 
 ## What's here
 
-This is the Foundation sub-project: SQLite schema, company management, and
-screenshot-based alumni ingestion with human review before anything commits
-to the database. See `docs/superpowers/specs/2026-07-29-foundation-db-screenshot-ingestion-design.md`
+This is the Foundation sub-project plus the Ranking Engine built on top of it:
+
+- **Foundation**: SQLite schema, company management, and screenshot-based alumni
+  ingestion with human review before anything commits to the database.
+- **Ranking Engine**: `/resume` lets you save a plain-text resume that Claude uses
+  to judge company fit. `/rankings` shows companies ranked by a weighted score
+  (fit, stability/growth, brand equity); scores are researched on-demand via Claude
+  web search and refreshed roughly weekly (companies with no score, or a score older
+  than 7 days, are re-scored the next time `/rankings` is loaded). Weights are
+  adjustable from the rankings page and persist across requests.
+
+See `docs/superpowers/specs/2026-07-29-foundation-db-screenshot-ingestion-design.md`
 for the full design and the list of sub-projects planned on top of this
-(ranking engine, outreach generation, application tracking, blind-spot
-analysis, job posting surfacing).
+(outreach generation, application tracking, blind-spot analysis, job posting
+surfacing).
