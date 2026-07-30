@@ -20,6 +20,7 @@ from app import duplicates as duplicates_module
 from app import resume as resume_module
 from app import scoring
 from app import ranking as ranking_module
+from app import outreach as outreach_module
 
 app = FastAPI(title="Alumni Networking App")
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -323,9 +324,36 @@ def update_weights_route(
     return RedirectResponse(url="/rankings", status_code=303)
 
 
-@app.get("/alumni/{alum_id}")
-def alum_detail_route(alum_id: int, request: Request, conn: sqlite3.Connection = Depends(get_db)):
+def _render_alum_detail(
+    request: Request,
+    conn: sqlite3.Connection,
+    alum_id: int,
+    draft_error: str | None = None,
+):
     alum = alumni_module.get_alum(conn, alum_id)
     if not alum:
         raise HTTPException(status_code=404)
-    return templates.TemplateResponse("alum_detail.html", {"request": request, "alum": alum})
+    drafts = outreach_module.list_drafts_for_alum(conn, alum_id)
+    return templates.TemplateResponse(
+        "alum_detail.html",
+        {"request": request, "alum": alum, "drafts": drafts, "draft_error": draft_error},
+    )
+
+
+@app.get("/alumni/{alum_id}")
+def alum_detail_route(alum_id: int, request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    return _render_alum_detail(request, conn, alum_id)
+
+
+@app.post("/alumni/{alum_id}/draft-outreach")
+def draft_outreach_route(
+    alum_id: int,
+    request: Request,
+    tone_note: str = Form(None),
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    try:
+        outreach_module.generate_draft(conn, alum_id, tone_note=tone_note or None)
+    except Exception as e:
+        return _render_alum_detail(request, conn, alum_id, draft_error=str(e))
+    return RedirectResponse(url=f"/alumni/{alum_id}", status_code=303)

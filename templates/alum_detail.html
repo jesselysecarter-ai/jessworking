@@ -7,4 +7,22 @@
 <ul>{% for e in alum.education %}<li>{{ e.school }} — {{ e.degree or "" }} ({{ e.grad_year or "?" }})</li>{% endfor %}</ul>
 <h2>Experience</h2>
 <ul>{% for e in alum.experience %}<li>{{ e.company_name }} — {{ e.title or "" }} ({{ e.start_date or "?" }} to {{ e.end_date or "present" }})</li>{% endfor %}</ul>
+<h2>Outreach Drafts</h2>
+{% if draft_error %}
+<p class="error">Failed to generate draft: {{ draft_error }}</p>
+{% endif %}
+<form method="post" action="/alumni/{{ alum.id }}/draft-outreach">
+    <textarea name="tone_note" rows="2" cols="60" placeholder="Optional: steer the tone or angle"></textarea>
+    <br>
+    <button type="submit">Generate Draft</button>
+</form>
+<ul>
+    {% for draft in drafts %}
+    <li>
+        <em>{{ draft.created_at }}{% if draft.tone_note %} — note: {{ draft.tone_note }}{% endif %}</em>
+        <br>
+        <textarea rows="6" cols="60">{{ draft.draft_text }}</textarea>
+    </li>
+    {% endfor %}
+</ul>
 {% endblock %}
