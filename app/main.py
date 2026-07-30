@@ -388,3 +388,11 @@ def update_email_route(
 ):
     alumni_module.update_email(conn, alum_id, email or None)
     return RedirectResponse(url=f"/alumni/{alum_id}", status_code=303)
+
+
+@app.get("/followups")
+def followups_route(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    followups = status_module.list_followups(conn)
+    return templates.TemplateResponse(
+        "followups.html", {"request": request, "followups": followups}
+    )
