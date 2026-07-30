@@ -11,12 +11,15 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.db import get_connection, init_db
+from app.db import get_connection, init_db, run_migrations
 from app import companies as companies_module
 from app import alumni as alumni_module
 from app import screenshots as screenshots_module
 from app import extraction
 from app import duplicates as duplicates_module
+from app import resume as resume_module
+from app import scoring
+from app import ranking as ranking_module
 
 app = FastAPI(title="Alumni Networking App")
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -24,6 +27,7 @@ templates = Jinja2Templates(directory="templates")
 
 _startup_conn = get_connection()
 init_db(_startup_conn)
+run_migrations(_startup_conn)
 _startup_conn.close()
 
 
@@ -258,6 +262,49 @@ def confirm_screenshot_route(
         conn, screenshot_id, screenshot["raw_extracted_json"], status="reviewed"
     )
     return RedirectResponse(url=f"/alumni/{alum_id}", status_code=303)
+
+
+@app.get("/resume")
+def resume_form_route(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    resume = resume_module.get_resume(conn)
+    return templates.TemplateResponse("resume.html", {"request": request, "resume": resume})
+
+
+@app.post("/resume")
+def save_resume_route(raw_text: str = Form(...), conn: sqlite3.Connection = Depends(get_db)):
+    resume_module.save_resume(conn, raw_text)
+    return RedirectResponse(url="/resume", status_code=303)
+
+
+@app.get("/rankings")
+def rankings_route(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    scoring_errors = []
+    for company in companies_module.list_companies(conn):
+        if ranking_module.is_stale(company.get("scores_updated_at")):
+            try:
+                scoring.score_company(conn, company["id"])
+            except scoring.ScoringError as e:
+                scoring_errors.append({"company_name": company["name"], "message": str(e)})
+            except Exception as e:
+                scoring_errors.append({"company_name": company["name"], "message": str(e)})
+
+    companies = ranking_module.get_ranked_companies(conn)
+    weights = ranking_module.get_weights(conn)
+    return templates.TemplateResponse(
+        "rankings.html",
+        {"request": request, "companies": companies, "weights": weights, "scoring_errors": scoring_errors},
+    )
+
+
+@app.post("/rankings/weights")
+def update_weights_route(
+    weight_fit: float = Form(...),
+    weight_stability_growth: float = Form(...),
+    weight_brand_equity: float = Form(...),
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    ranking_module.update_weights(conn, weight_fit, weight_stability_growth, weight_brand_equity)
+    return RedirectResponse(url="/rankings", status_code=303)
 
 
 @app.get("/alumni/{alum_id}")

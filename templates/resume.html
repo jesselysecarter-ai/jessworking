@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Resume</h1>
+<form method="post" action="/resume">
+    <textarea name="raw_text" rows="20" cols="80" placeholder="Paste your resume text here">{{ resume.raw_text if resume else "" }}</textarea>
+    <br>
+    <button type="submit">Save</button>
+</form>
+{% endblock %}
