@@ -88,13 +88,15 @@ def list_alumni(conn: sqlite3.Connection, company_id: int | None = None) -> list
 
 
 def update_email(conn: sqlite3.Connection, alum_id: int, email: str | None) -> None:
+    normalized_email = email.strip().lower() if email is not None else None
     conn.execute(
         "UPDATE alumni SET email = ?, updated_at = ? WHERE id = ?",
-        (email, _now(), alum_id),
+        (normalized_email, _now(), alum_id),
     )
     conn.commit()
 
 
 def find_alum_by_email(conn: sqlite3.Connection, email: str) -> dict | None:
-    row = conn.execute("SELECT * FROM alumni WHERE email = ?", (email,)).fetchone()
+    normalized_email = email.strip().lower() if email is not None else None
+    row = conn.execute("SELECT * FROM alumni WHERE email = ?", (normalized_email,)).fetchone()
     return dict(row) if row else None

@@ -31,6 +31,15 @@ def test_find_alum_by_email_no_match_returns_none(conn):
     assert find_alum_by_email(conn, "nobody@example.com") is None
 
 
+def test_email_matching_is_case_insensitive(conn, alum_id):
+    update_email(conn, alum_id, "Jane@Example.com")
+    found = find_alum_by_email(conn, "jane@example.com")
+    assert found is not None
+    assert found["id"] == alum_id
+    # Also normalized on the way in
+    assert found["email"] == "jane@example.com"
+
+
 def test_get_status_defaults_to_not_sent(conn, alum_id):
     result = status.get_status(conn, alum_id)
     assert result["status"] == "not_sent"

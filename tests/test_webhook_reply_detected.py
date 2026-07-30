@@ -83,3 +83,37 @@ def test_webhook_matched_alum_not_sent_is_noop_200(client, conn, alum_id):
     )
     assert response.status_code == 200
     assert status.get_status(conn, alum_id)["status"] == "not_sent"
+
+
+def test_webhook_malformed_json_body_is_noop_200(client):
+    response = client.post(
+        "/webhooks/reply-detected",
+        content=b"not json at all {{{",
+        headers={
+            "Authorization": "Bearer test-secret-123",
+            "Content-Type": "application/json",
+        },
+    )
+    assert response.status_code == 200
+
+
+def test_webhook_non_string_from_email_is_noop_200(client, conn, alum_id):
+    status.update_status(conn, alum_id, "sent")
+    response = client.post(
+        "/webhooks/reply-detected",
+        json={"from_email": ["jane@example.com"]},
+        headers={"Authorization": "Bearer test-secret-123"},
+    )
+    assert response.status_code == 200
+    assert status.get_status(conn, alum_id)["status"] == "sent"
+
+
+def test_webhook_case_mismatched_email_still_matches(client, conn, alum_id):
+    status.update_status(conn, alum_id, "sent")
+    response = client.post(
+        "/webhooks/reply-detected",
+        json={"from_email": "JANE@EXAMPLE.COM"},
+        headers={"Authorization": "Bearer test-secret-123"},
+    )
+    assert response.status_code == 200
+    assert status.get_status(conn, alum_id)["status"] == "replied"

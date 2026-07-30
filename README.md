@@ -52,3 +52,14 @@ for the full design and the list of sub-projects planned on top of this
    public URL (Settings → Networking → Generate Domain if not automatic).
 5. Use that public URL for the Zapier webhook target:
    `https://<your-railway-domain>/webhooks/reply-detected`.
+
+### Securing the deployment
+
+Once this app has a public Railway URL, every route except `/health` and
+`/webhooks/reply-detected` is protected by HTTP Basic Auth — but only once
+you set credentials. In Railway's dashboard (not your local `.env`, since
+local dev is meant to stay open for convenience), set **both**
+`APP_USERNAME` and `APP_PASSWORD` to values only you know. If either is left
+unset, or only one is set, requests to protected routes will be rejected
+(fail closed) rather than allowed through. Your browser will prompt for
+these credentials the first time you visit the app.
