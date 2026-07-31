@@ -1,5 +1,6 @@
 import json
 import os
+import secrets
 import sqlite3
 
 from dotenv import load_dotenv
@@ -7,7 +8,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -21,10 +22,73 @@ from app import resume as resume_module
 from app import scoring
 from app import ranking as ranking_module
 from app import outreach as outreach_module
+from app import status as status_module
 
 app = FastAPI(title="Alumni Networking App")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
+
+# Paths that must remain reachable without any credentials:
+#  - /health: used by Railway/uptime checks
+#  - /webhooks/reply-detected: authenticated separately via its own bearer-token
+#    check (WEBHOOK_SECRET), which must remain the ONLY gate on that route
+_UNAUTHENTICATED_PATHS = {"/health", "/webhooks/reply-detected"}
+
+
+@app.middleware("http")
+async def require_basic_auth(request: Request, call_next):
+    """Gate every route except /health, /webhooks/reply-detected, and /static/*
+    behind HTTP Basic Auth.
+
+    Local development note: APP_USERNAME/APP_PASSWORD are optional and left
+    unset in most developers' local .env files. To keep `uvicorn --reload`
+    usable locally without extra setup, auth is OPT-IN: if BOTH env vars are
+    unset, this check is skipped entirely and the app behaves as before. Once
+    deployed (e.g. to Railway), the deployment docs instruct setting BOTH
+    vars, which activates auth. If only one of the two is set, or credentials
+    are supplied but don't match, the request is always rejected — an
+    unset/misconfigured pair never silently means "no auth required" once
+    partially configured, mirroring the existing WEBHOOK_SECRET guard.
+    """
+    path = request.url.path
+    if path in _UNAUTHENTICATED_PATHS or path.startswith("/static/"):
+        return await call_next(request)
+
+    expected_username = os.environ.get("APP_USERNAME")
+    expected_password = os.environ.get("APP_PASSWORD")
+
+    if expected_username is None and expected_password is None:
+        return await call_next(request)
+
+    def unauthorized():
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Unauthorized"},
+            headers={"WWW-Authenticate": "Basic"},
+        )
+
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Basic "):
+        return unauthorized()
+
+    import base64
+
+    try:
+        decoded = base64.b64decode(auth_header[len("Basic "):]).decode("utf-8")
+        supplied_username, _, supplied_password = decoded.partition(":")
+    except Exception:
+        return unauthorized()
+
+    username_ok = expected_username is not None and secrets.compare_digest(
+        supplied_username, expected_username
+    )
+    password_ok = expected_password is not None and secrets.compare_digest(
+        supplied_password, expected_password
+    )
+    if not (username_ok and password_ok):
+        return unauthorized()
+
+    return await call_next(request)
 
 _startup_conn = get_connection()
 init_db(_startup_conn)
@@ -334,9 +398,16 @@ def _render_alum_detail(
     if not alum:
         raise HTTPException(status_code=404)
     drafts = outreach_module.list_drafts_for_alum(conn, alum_id)
+    outreach_status = status_module.get_status(conn, alum_id)
     return templates.TemplateResponse(
         "alum_detail.html",
-        {"request": request, "alum": alum, "drafts": drafts, "draft_error": draft_error},
+        {
+            "request": request,
+            "alum": alum,
+            "drafts": drafts,
+            "draft_error": draft_error,
+            "outreach_status": outreach_status,
+        },
     )
 
 
@@ -357,3 +428,58 @@ def draft_outreach_route(
     except Exception as e:
         return _render_alum_detail(request, conn, alum_id, draft_error=str(e))
     return RedirectResponse(url=f"/alumni/{alum_id}", status_code=303)
+
+
+@app.post("/alumni/{alum_id}/status")
+def update_status_route(
+    alum_id: int,
+    new_status: str = Form(...),
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    try:
+        status_module.update_status(conn, alum_id, new_status)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid status transition")
+    return RedirectResponse(url=f"/alumni/{alum_id}", status_code=303)
+
+
+@app.post("/alumni/{alum_id}/email")
+def update_email_route(
+    alum_id: int,
+    email: str = Form(...),
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    alumni_module.update_email(conn, alum_id, email or None)
+    return RedirectResponse(url=f"/alumni/{alum_id}", status_code=303)
+
+
+@app.post("/webhooks/reply-detected")
+async def reply_detected_webhook(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    secret = os.environ.get("WEBHOOK_SECRET")
+    auth_header = request.headers.get("Authorization", "")
+    if not secret or not secrets.compare_digest(auth_header, f"Bearer {secret}"):
+        raise HTTPException(status_code=401)
+
+    try:
+        body = await request.json()
+    except Exception:
+        return {"status": "ok"}
+
+    from_email = body.get("from_email") if isinstance(body, dict) else None
+    alum = (
+        alumni_module.find_alum_by_email(conn, from_email)
+        if isinstance(from_email, str) and from_email
+        else None
+    )
+    if alum and status_module.get_status(conn, alum["id"])["status"] == "sent":
+        status_module.update_status(conn, alum["id"], "replied")
+
+    return {"status": "ok"}
+
+
+@app.get("/followups")
+def followups_route(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    followups = status_module.list_followups(conn)
+    return templates.TemplateResponse(
+        "followups.html", {"request": request, "followups": followups}
+    )

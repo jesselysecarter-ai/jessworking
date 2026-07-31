@@ -13,6 +13,10 @@ _COMPANY_SCORE_COLUMNS = {
     "scores_updated_at": "TEXT",
 }
 
+_ALUMNI_COLUMNS = {
+    "email": "TEXT",
+}
+
 
 def get_connection(db_path: str | None = None) -> sqlite3.Connection:
     path = db_path or os.environ.get("DB_PATH", "./data/app.db")
@@ -34,4 +38,10 @@ def run_migrations(conn: sqlite3.Connection) -> None:
     for column, sql_type in _COMPANY_SCORE_COLUMNS.items():
         if column not in existing:
             conn.execute(f"ALTER TABLE companies ADD COLUMN {column} {sql_type}")
+    conn.commit()
+
+    existing_alumni = {row["name"] for row in conn.execute("PRAGMA table_info(alumni)")}
+    for column, sql_type in _ALUMNI_COLUMNS.items():
+        if column not in existing_alumni:
+            conn.execute(f"ALTER TABLE alumni ADD COLUMN {column} {sql_type}")
     conn.commit()

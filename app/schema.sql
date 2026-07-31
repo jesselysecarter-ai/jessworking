@@ -73,3 +73,12 @@ CREATE TABLE IF NOT EXISTS outreach_drafts (
     draft_text TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS outreach_status (
+    alum_id INTEGER PRIMARY KEY REFERENCES alumni(id),
+    status TEXT NOT NULL DEFAULT 'not_sent' CHECK (status IN ('not_sent', 'sent', 'replied', 'interview')),
+    sent_at TEXT,
+    replied_at TEXT,
+    interview_at TEXT,
+    updated_at TEXT NOT NULL
+);

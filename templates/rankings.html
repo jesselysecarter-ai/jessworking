@@ -25,7 +25,10 @@
     <tr><th>Company</th><th>Weighted Score</th><th>Fit</th><th>Stability</th><th>Growth</th><th>Brand Equity</th></tr>
     {% for company in companies %}
     <tr>
-        <td><a href="/companies/{{ company.id }}">{{ company.name }}</a></td>
+        <td>
+            <a href="/companies/{{ company.id }}">{{ company.name }}</a>
+            {% if company.has_interview %}🎯 Interview in progress{% endif %}
+        </td>
         <td>{{ "%.3f"|format(company.weighted_score) if company.weighted_score is not none else "not yet scored" }}</td>
         <td title="{{ company.fit_rationale or '' }}">
             {{ company.fit_score if company.fit_score is not none else "-" }}

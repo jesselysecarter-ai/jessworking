@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Follow-ups Due</h1>
+{% if followups %}
+<ul>
+    {% for alum in followups %}
+    <li>
+        <a href="/alumni/{{ alum.id }}">{{ alum.full_name }}</a>
+        — sent {{ alum.status_sent_at }}, no reply yet
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>No follow-ups due right now.</p>
+{% endif %}
+{% endblock %}
