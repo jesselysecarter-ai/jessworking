@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Dashboard</h1>
+
+<ul class="stat-grid">
+    <li>
+        <strong>{{ company_count }}</strong>
+        <span>Target Companies</span>
+    </li>
+    <li>
+        <strong>{{ alumni_count }}</strong>
+        <span>Alumni Tracked</span>
+    </li>
+    <li>
+        <strong>{{ followup_count }}</strong>
+        <span>Follow-ups Due</span>
+    </li>
+    <li>
+        <strong>{{ interview_count }}</strong>
+        <span>Companies with Interviews</span>
+    </li>
+</ul>
+
+<h2>Follow-ups Due</h2>
+{% if followups %}
+<ul>
+    {% for alum in followups %}
+    <li><a href="/alumni/{{ alum.id }}">{{ alum.full_name }}</a> — sent {{ alum.status_sent_at }}, no reply yet</li>
+    {% endfor %}
+</ul>
+{% if followup_count > 5 %}
+<p><a href="/followups">See all {{ followup_count }} follow-ups →</a></p>
+{% endif %}
+{% else %}
+<p>No follow-ups due right now.</p>
+{% endif %}
+
+<h2>Get Started</h2>
+<ul>
+    <li><a href="/companies">Add or view target companies</a></li>
+    <li><a href="/upload">Upload a LinkedIn screenshot</a></li>
+    <li><a href="/resume">Update your resume</a></li>
+    <li><a href="/rankings">View ranked companies</a></li>
+</ul>
+{% endblock %}

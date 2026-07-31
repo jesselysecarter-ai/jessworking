@@ -109,6 +109,25 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/")
+def dashboard_route(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    companies = companies_module.list_companies(conn)
+    alumni = alumni_module.list_alumni(conn)
+    followups = status_module.list_followups(conn)
+    interview_company_ids = status_module.list_company_ids_with_interview_status(conn)
+    return templates.TemplateResponse(
+        "dashboard.html",
+        {
+            "request": request,
+            "company_count": len(companies),
+            "alumni_count": len(alumni),
+            "followups": followups[:5],
+            "followup_count": len(followups),
+            "interview_count": len(interview_company_ids),
+        },
+    )
+
+
 @app.get("/companies")
 def list_companies_route(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     companies = companies_module.list_companies(conn)
