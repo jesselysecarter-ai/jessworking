@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Upload Screenshot</h1>
+{% if not companies %}
+<p class="error">You need to add a target company before uploading a screenshot — alumni are always tied to a company. <a href="/companies">Add one first</a>.</p>
+{% else %}
 <form method="post" action="/screenshots/upload" enctype="multipart/form-data">
     <label>Target type:
         <select name="target_type">
@@ -16,4 +19,5 @@
     <input type="file" name="file" accept="image/*" required>
     <button type="submit">Upload</button>
 </form>
+{% endif %}
 {% endblock %}
