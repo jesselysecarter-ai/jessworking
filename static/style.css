@@ -299,3 +299,26 @@ li em {
     color: var(--text-muted);
     margin-top: 0.35rem;
 }
+
+#paste-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    text-align: center;
+    margin: 0.75rem 0;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+#paste-zone:hover,
+#paste-zone:focus {
+    border-color: var(--accent);
+    outline: none;
+    background: rgba(79, 70, 229, 0.04);
+}
+
+#paste-hint {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    margin: 0;
+}

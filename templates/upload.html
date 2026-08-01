@@ -16,8 +16,60 @@
         <option value="{{ company.id }}">{{ company.name }}</option>
         {% endfor %}
     </select></label>
-    <input type="file" name="file" accept="image/*" required>
+    <div id="paste-zone" tabindex="0">
+        <p id="paste-hint">Click here, then press <strong>Cmd+V</strong> (or Ctrl+V) to paste a screenshot from your clipboard — or use the file picker below.</p>
+        <img id="paste-preview" style="display: none; max-width: 100%; max-height: 300px; border-radius: 8px; margin-top: 0.5rem;">
+    </div>
+    <input type="file" name="file" id="file-input" accept="image/*" required>
     <button type="submit">Upload</button>
 </form>
+
+<script>
+    const pasteZone = document.getElementById("paste-zone");
+    const pastePreview = document.getElementById("paste-preview");
+    const pasteHint = document.getElementById("paste-hint");
+    const fileInput = document.getElementById("file-input");
+
+    function handlePastedImage(file) {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(file);
+        fileInput.files = dataTransfer.files;
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            pastePreview.src = e.target.result;
+            pastePreview.style.display = "block";
+            pasteHint.textContent = "Image ready to upload: " + (file.name || "pasted-screenshot.png");
+        };
+        reader.readAsDataURL(file);
+    }
+
+    pasteZone.addEventListener("paste", (event) => {
+        const items = event.clipboardData && event.clipboardData.items;
+        if (!items) return;
+        for (const item of items) {
+            if (item.type.startsWith("image/")) {
+                const file = item.getAsFile();
+                if (file) {
+                    handlePastedImage(file);
+                    event.preventDefault();
+                    break;
+                }
+            }
+        }
+    });
+
+    fileInput.addEventListener("change", () => {
+        if (fileInput.files && fileInput.files[0]) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                pastePreview.src = e.target.result;
+                pastePreview.style.display = "block";
+                pasteHint.textContent = "Image ready to upload: " + fileInput.files[0].name;
+            };
+            reader.readAsDataURL(fileInput.files[0]);
+        }
+    });
+</script>
 {% endif %}
 {% endblock %}
