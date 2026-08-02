@@ -7,6 +7,7 @@ import anthropic
 
 from app.companies import get_company
 from app.resume import get_resume
+from app.json_utils import strip_markdown_fences
 
 MODEL = "claude-sonnet-5"
 
@@ -67,7 +68,7 @@ def score_company(conn: sqlite3.Connection, company_id: int) -> dict:
         company["name"], company["industry"], company["notes"], resume_text
     )
     try:
-        parsed = json.loads(raw)
+        parsed = json.loads(strip_markdown_fences(raw))
     except json.JSONDecodeError as e:
         raise ScoringError(f"Claude returned non-JSON response: {raw!r}") from e
 

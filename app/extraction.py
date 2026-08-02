@@ -4,6 +4,8 @@ import os
 
 import anthropic
 
+from app.json_utils import strip_markdown_fences
+
 MODEL = "claude-sonnet-5"
 
 ALUM_PROMPT = """You are extracting structured data from a screenshot of a LinkedIn profile.
@@ -46,8 +48,9 @@ def _call_claude(image_bytes: bytes, media_type: str, prompt: str) -> str:
 
 
 def _parse_json_response(raw: str) -> dict:
+    cleaned = strip_markdown_fences(raw)
     try:
-        return json.loads(raw)
+        return json.loads(cleaned)
     except json.JSONDecodeError as e:
         raise ExtractionError(f"Claude returned non-JSON response: {raw!r}") from e
 

@@ -82,3 +82,15 @@ def test_score_company_raises_scoring_error_on_malformed_json(conn, company_id, 
 
     with pytest.raises(scoring.ScoringError):
         scoring.score_company(conn, company_id)
+
+
+def test_score_company_strips_markdown_code_fences(conn, company_id, monkeypatch):
+    fenced_response = f"```json\n{FAKE_RESEARCH_RESPONSE}\n```"
+    monkeypatch.setattr(
+        scoring, "_call_claude_research",
+        lambda company_name, industry, notes, resume_text: fenced_response,
+    )
+
+    result = scoring.score_company(conn, company_id)
+
+    assert result["fit_score"] == 0.8

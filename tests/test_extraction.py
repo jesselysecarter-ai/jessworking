@@ -36,3 +36,21 @@ def test_extract_alum_fields_raises_on_malformed_json(monkeypatch):
 
     with pytest.raises(extraction.ExtractionError):
         extraction.extract_alum_fields(b"fake-bytes", "image/png")
+
+
+def test_extract_alum_fields_strips_markdown_code_fences(monkeypatch):
+    fake_response = json.dumps({
+        "full_name": "Jane Acker",
+        "linkedin_url": None,
+        "current_title": "Digital Infrastructure Group at Crusoe",
+        "connection_context_guess": "You both studied at Tufts University",
+        "education": [{"school": "Tufts University", "degree": None, "grad_year": None}],
+        "experience": [{"company_name": "Crusoe", "title": "Digital Infrastructure Group", "start_date": None, "end_date": None}],
+    })
+    fenced_response = f"```json\n{fake_response}\n```"
+    monkeypatch.setattr(extraction, "_call_claude", lambda image_bytes, media_type, prompt: fenced_response)
+
+    result = extraction.extract_alum_fields(b"fake-bytes", "image/png")
+
+    assert result["full_name"] == "Jane Acker"
+    assert result["education"][0]["school"] == "Tufts University"
