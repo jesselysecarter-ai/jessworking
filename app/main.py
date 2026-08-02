@@ -349,15 +349,17 @@ def confirm_screenshot_route(
 
 
 @app.get("/resume")
-def resume_form_route(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+def resume_form_route(request: Request, saved: bool = False, conn: sqlite3.Connection = Depends(get_db)):
     resume = resume_module.get_resume(conn)
-    return templates.TemplateResponse("resume.html", {"request": request, "resume": resume})
+    return templates.TemplateResponse(
+        "resume.html", {"request": request, "resume": resume, "saved": saved}
+    )
 
 
 @app.post("/resume")
 def save_resume_route(raw_text: str = Form(...), conn: sqlite3.Connection = Depends(get_db)):
     resume_module.save_resume(conn, raw_text)
-    return RedirectResponse(url="/resume", status_code=303)
+    return RedirectResponse(url="/resume?saved=1", status_code=303)
 
 
 @app.get("/rankings")
