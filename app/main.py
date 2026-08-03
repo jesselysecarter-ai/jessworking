@@ -23,6 +23,7 @@ from app import scoring
 from app import ranking as ranking_module
 from app import outreach as outreach_module
 from app import status as status_module
+from app import apollo as apollo_module
 
 app = FastAPI(title="Alumni Networking App")
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -339,6 +340,11 @@ def confirm_screenshot_route(
                 start_date=exp.get("start_date"),
                 end_date=exp.get("end_date"),
             )
+
+        company = companies_module.get_company(conn, company_id)
+        found_email = apollo_module.find_email(full_name, company["name"]) if company else None
+        if found_email:
+            alumni_module.update_email(conn, alum_id, found_email)
 
     conn.execute("UPDATE screenshots SET alum_id = ? WHERE id = ?", (alum_id, screenshot_id))
     conn.commit()

@@ -2,15 +2,17 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app, get_db
-from app.db import get_connection, init_db
+from app.db import get_connection, init_db, run_migrations
 from app.companies import create_company
 from app import extraction
+from app import apollo
 
 
 @pytest.fixture
 def conn(tmp_path):
     c = get_connection(str(tmp_path / "test.db"))
     init_db(c)
+    run_migrations(c)
     yield c
     c.close()
 
@@ -60,6 +62,66 @@ def test_confirm_review_creates_alum_and_marks_reviewed(client, conn, monkeypatc
         "connection_context_guess": None, "education": [], "experience": [],
     })
     monkeypatch.setattr(extraction, "_call_claude", lambda image_bytes, media_type, prompt: fake_extraction)
+    client.post(
+        "/screenshots/upload",
+        data={"target_type": "alum", "company_id": str(company_id)},
+        files={"file": ("profile.png", b"fake-bytes", "image/png")},
+    )
+
+    confirm = client.post(
+        "/screenshots/1/confirm",
+        data={
+            "target_type": "alum",
+            "full_name": "Jane Doe",
+            "linkedin_url": "",
+            "current_title": "Senior Engineer",
+            "connection_context": "",
+        },
+        follow_redirects=False,
+    )
+    assert confirm.status_code == 303
+
+    alum_detail = client.get("/alumni/1")
+    assert "Jane Doe" in alum_detail.text
+
+
+def test_confirm_new_alum_auto_populates_email_via_apollo(client, conn, monkeypatch):
+    company_id = create_company(conn, "Acme Corp", "target")
+    fake_extraction = json.dumps({
+        "full_name": "Jane Doe", "linkedin_url": None, "current_title": "Senior Engineer",
+        "connection_context_guess": None, "education": [], "experience": [],
+    })
+    monkeypatch.setattr(extraction, "_call_claude", lambda image_bytes, media_type, prompt: fake_extraction)
+    monkeypatch.setattr(apollo, "find_email", lambda full_name, company_name: "jane@acmecorp.com")
+    client.post(
+        "/screenshots/upload",
+        data={"target_type": "alum", "company_id": str(company_id)},
+        files={"file": ("profile.png", b"fake-bytes", "image/png")},
+    )
+
+    client.post(
+        "/screenshots/1/confirm",
+        data={
+            "target_type": "alum",
+            "full_name": "Jane Doe",
+            "linkedin_url": "",
+            "current_title": "Senior Engineer",
+            "connection_context": "",
+        },
+    )
+
+    alum_detail = client.get("/alumni/1")
+    assert "jane@acmecorp.com" in alum_detail.text
+
+
+def test_confirm_new_alum_apollo_lookup_failure_does_not_block_save(client, conn, monkeypatch):
+    company_id = create_company(conn, "Acme Corp", "target")
+    fake_extraction = json.dumps({
+        "full_name": "Jane Doe", "linkedin_url": None, "current_title": "Senior Engineer",
+        "connection_context_guess": None, "education": [], "experience": [],
+    })
+    monkeypatch.setattr(extraction, "_call_claude", lambda image_bytes, media_type, prompt: fake_extraction)
+    monkeypatch.setattr(apollo, "find_email", lambda full_name, company_name: None)
     client.post(
         "/screenshots/upload",
         data={"target_type": "alum", "company_id": str(company_id)},
